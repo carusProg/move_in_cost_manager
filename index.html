@@ -671,6 +671,70 @@
             </div>
         </div>
 
+        <!-- 주택담보대출 계산기 -->
+        <div class="card" id="loanCalculator" style="margin-bottom: 24px; display: none;">
+            <h2 class="card-title"><span class="icon">🏦</span> 주택담보대출 계산기</h2>
+            <p style="font-size: 13px; color: var(--text-light); margin-bottom: 16px;">
+                부족한 자금에 대해 주담대를 받을 경우 예상 상환금액을 계산합니다.
+            </p>
+            
+            <div class="loan-inputs">
+                <div class="input-group">
+                    <label>대출 금액</label>
+                    <input type="text" id="loanAmount" readonly style="background: #f8fafc;">
+                    <span class="unit">원</span>
+                </div>
+                <div class="input-group">
+                    <label>연 이자율 (%)</label>
+                    <input type="text" id="interestRate" value="4.5" oninput="calculateLoan()">
+                    <span class="unit">%</span>
+                </div>
+                <div class="input-group">
+                    <label>대출 기간</label>
+                    <select id="loanPeriod" onchange="calculateLoan()" style="flex: 1; padding: 12px 16px; border: 2px solid var(--border); border-radius: 10px; font-size: 16px; font-family: inherit; max-width: 200px;">
+                        <option value="10">10년</option>
+                        <option value="15">15년</option>
+                        <option value="20">20년</option>
+                        <option value="30" selected>30년</option>
+                        <option value="35">35년</option>
+                        <option value="40">40년</option>
+                    </select>
+                </div>
+                <div class="input-group" style="display: none;">
+                    <label>상환 방식</label>
+                    <select id="repaymentType" style="flex: 1; padding: 12px 16px; border: 2px solid var(--border); border-radius: 10px; font-size: 16px; font-family: inherit; max-width: 200px;">
+                        <option value="equal">원리금균등</option>
+                        <option value="principal">원금균등</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="loan-result" style="margin-top: 20px; padding: 20px; background: linear-gradient(135deg, #ebf8ff 0%, #e6fffa 100%); border-radius: 12px;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; text-align: center;">
+                    <div>
+                        <div style="font-size: 12px; color: var(--text-light);">월 상환금</div>
+                        <div style="font-size: 22px; font-weight: 900; color: var(--primary);" id="monthlyPayment">0원</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 12px; color: var(--text-light);">첫 달 이자</div>
+                        <div style="font-size: 22px; font-weight: 900; color: var(--warning);" id="firstInterest">0원</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 12px; color: var(--text-light);">총 상환금액</div>
+                        <div style="font-size: 22px; font-weight: 900; color: var(--text);" id="totalRepayment">0원</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 12px; color: var(--text-light);">총 이자</div>
+                        <div style="font-size: 22px; font-weight: 900; color: var(--danger);" id="totalInterest">0원</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="note" style="margin-top: 16px;">
+                <strong>💡 참고:</strong> 실제 대출 금리와 조건은 은행마다 다를 수 있습니다. 정확한 금액은 해당 금융기관에 문의하세요.
+            </div>
+        </div>
+
         <div class="grid">
             <!-- 분양대금 납부 현황 -->
             <div class="card">
@@ -1130,10 +1194,14 @@
                         balanceCard.className = 'summary-card success';
                         balanceStatus.textContent = '✓ 자금 여유';
                         balanceEl.textContent = '+' + balance.toLocaleString('ko-KR') + '원';
+                        // 자금 여유 시 대출 계산기 숨김
+                        updateLoanCalculator(0);
                     } else {
                         balanceCard.className = 'summary-card danger';
                         balanceStatus.textContent = '⚠️ 추가 자금 필요';
                         balanceEl.textContent = balance.toLocaleString('ko-KR') + '원';
+                        // 자금 부족 시 대출 계산기 표시
+                        updateLoanCalculator(Math.abs(balance));
                     }
                 }
                 
@@ -1190,6 +1258,74 @@
             if (confirm('저장된 데이터를 초기화하고 기본값으로 되돌리시겠습니까?')) {
                 localStorage.clear();
                 location.reload();
+            }
+        }
+
+        // 주택담보대출 계산
+        function calculateLoan() {
+            try {
+                const loanAmountEl = document.getElementById('loanAmount');
+                const interestRateEl = document.getElementById('interestRate');
+                const loanPeriodEl = document.getElementById('loanPeriod');
+                const repaymentTypeEl = document.getElementById('repaymentType');
+                
+                if (!loanAmountEl || !interestRateEl || !loanPeriodEl) return;
+                
+                const loanAmount = parseNumber(loanAmountEl.value);
+                const annualRate = parseFloat(interestRateEl.value) || 0;
+                const years = parseInt(loanPeriodEl.value) || 30;
+                
+                if (loanAmount <= 0 || annualRate <= 0) {
+                    updateLoanDisplay(0, 0, 0, 0);
+                    return;
+                }
+                
+                const monthlyRate = annualRate / 100 / 12;
+                const totalMonths = years * 12;
+                
+                let monthlyPayment, firstInterest, totalRepayment, totalInterest;
+                
+                // 원리금균등상환
+                if (monthlyRate === 0) {
+                    monthlyPayment = loanAmount / totalMonths;
+                } else {
+                    monthlyPayment = loanAmount * monthlyRate * Math.pow(1 + monthlyRate, totalMonths) 
+                                    / (Math.pow(1 + monthlyRate, totalMonths) - 1);
+                }
+                firstInterest = loanAmount * monthlyRate;
+                totalRepayment = monthlyPayment * totalMonths;
+                totalInterest = totalRepayment - loanAmount;
+                
+                updateLoanDisplay(monthlyPayment, firstInterest, totalRepayment, totalInterest);
+            } catch (e) {
+                console.log('대출 계산 오류:', e);
+            }
+        }
+
+        function updateLoanDisplay(monthly, firstInt, totalRep, totalInt) {
+            const monthlyEl = document.getElementById('monthlyPayment');
+            const firstIntEl = document.getElementById('firstInterest');
+            const totalRepEl = document.getElementById('totalRepayment');
+            const totalIntEl = document.getElementById('totalInterest');
+            
+            if (monthlyEl) monthlyEl.textContent = Math.round(monthly).toLocaleString('ko-KR') + '원';
+            if (firstIntEl) firstIntEl.textContent = Math.round(firstInt).toLocaleString('ko-KR') + '원';
+            if (totalRepEl) totalRepEl.textContent = Math.round(totalRep).toLocaleString('ko-KR') + '원';
+            if (totalIntEl) totalIntEl.textContent = Math.round(totalInt).toLocaleString('ko-KR') + '원';
+        }
+
+        function updateLoanCalculator(shortfall) {
+            const calculator = document.getElementById('loanCalculator');
+            const loanAmountEl = document.getElementById('loanAmount');
+            
+            if (!calculator || !loanAmountEl) return;
+            
+            if (shortfall > 0) {
+                calculator.style.display = 'block';
+                loanAmountEl.value = shortfall.toLocaleString('ko-KR');
+                calculateLoan();
+            } else {
+                calculator.style.display = 'none';
             }
         }
 
